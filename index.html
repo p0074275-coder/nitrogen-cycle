@@ -1,0 +1,2041 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nitrogen Cycle Interactive Explorer (SNC1W)</title>
+  <style>
+    /* =========================================================================
+       DESIGN TOKENS & FULL-VIEWPORT LAYOUT (100% Offline, Zero Dependencies)
+       ========================================================================= */
+    :root {
+      --bg: #E2E8F0;
+      --surface: #FFFFFF;
+      --surface-soft: #F8FAFC;
+      --slate-dark: #0F172A;
+      --slate-mid: #1E293B;
+      --text: #0F172A;
+      --text-muted: #475569;
+      --border: #CBD5E1;
+
+      --atmo: #4F46E5;
+      --atmo-bg: #EEF2FF;
+      --bio: #059669;
+      --bio-bg: #ECFDF5;
+      --hydro: #0284C7;
+      --hydro-bg: #F0F9FF;
+      --litho: #D97706;
+      --litho-bg: #FFFBEB;
+      --human: #DC2626;
+      --human-bg: #FEF2F2;
+      --gold: #F59E0B;
+      --cyan: #06B6D4;
+
+      --topbar-h: 54px;
+      --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* =========================================================================
+       TOP NAVIGATION BAR
+       ========================================================================= */
+    .topbar {
+      height: var(--topbar-h);
+      min-height: var(--topbar-h);
+      background: var(--slate-dark);
+      color: #F8FAFC;
+      padding: 0 1.1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      z-index: 50;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.25);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-weight: 800;
+      font-size: 0.96rem;
+      white-space: nowrap;
+    }
+
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #4F46E5, #10B981);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 0.9rem;
+      box-shadow: 0 0 0 2px rgba(255,255,255,0.2);
+    }
+
+    .course-pill {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #38BDF8;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      padding: 0.12rem 0.5rem;
+      border-radius: 999px;
+    }
+
+    /* =========================================================================
+       MAIN STAGE (~78-82% VIEWPORT HEIGHT FOR DIAGRAMS)
+       ========================================================================= */
+    .stage-container {
+      flex: 1;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+      background: #CBD5E1;
+    }
+
+    .diagram-viewport {
+      flex: 1;
+      position: relative;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: #0F172A;
+      cursor: grab;
+    }
+    .diagram-viewport:active { cursor: grabbing; }
+
+    .diagram-viewport svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      user-select: none;
+      touch-action: none;
+    }
+
+    /* Floating Zoom Toolbar (Top-Right of Canvas) */
+    .zoom-toolbar {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 0.32rem;
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(6px);
+      padding: 0.34rem 0.48rem;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.26);
+      color: #F8FAFC;
+    }
+
+    .zoom-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.14);
+      color: #FFFFFF;
+      font-size: 1.05rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 0.15s ease;
+    }
+    .zoom-btn:hover { background: rgba(255, 255, 255, 0.28); }
+
+    .zoom-fit-btn {
+      padding: 0 0.7rem;
+      height: 30px;
+      border-radius: 999px;
+      border: none;
+      background: rgba(56, 189, 248, 0.24);
+      color: #BAE6FD;
+      font-size: 0.75rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .zoom-fit-btn:hover { background: rgba(56, 189, 248, 0.42); color: #FFF; }
+
+    .zoom-readout {
+      font-size: 0.76rem;
+      font-weight: 800;
+      min-width: 46px;
+      text-align: center;
+      color: #FDE047;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Floating Top-Left Control Bar (Pathway Explorer) */
+    .floating-hud {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 30;
+      display: none;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(6px);
+      padding: 0.42rem 0.65rem;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
+      max-width: calc(100% - 250px);
+    }
+    .floating-hud.visible { display: flex; }
+
+    /* Toast Notification (Non-adjacent click warning & mission celebration) */
+    .toast {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      z-index: 45;
+      background: rgba(15, 23, 42, 0.94);
+      color: #F8FAFC;
+      padding: 0.55rem 1.05rem;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      border: 1px solid rgba(251, 191, 36, 0.5);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      white-space: nowrap;
+      max-width: 92%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Worksheet Missions Dropdown Panel */
+    .missions-popover {
+      position: absolute;
+      top: 64px;
+      left: 12px;
+      z-index: 38;
+      width: 390px;
+      max-width: calc(100vw - 24px);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.22);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .missions-popover.open { display: flex; }
+
+    .missions-head {
+      padding: 0.65rem 0.9rem;
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      font-weight: 800;
+    }
+
+    .missions-list {
+      padding: 0.55rem 0.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      max-height: 52vh;
+      overflow-y: auto;
+    }
+
+    .mission-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      padding: 0.5rem 0.6rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      font-size: 0.78rem;
+      transition: all 0.2s ease;
+    }
+    .mission-item.done {
+      background: var(--bio-bg);
+      border-color: #6EE7B7;
+      color: #065F46;
+    }
+    .mission-check {
+      width: 20px;
+      height: 20px;
+      min-width: 20px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 0.72rem;
+      font-weight: 900;
+      background: #E2E8F0;
+      color: #475569;
+    }
+    .mission-item.done .mission-check {
+      background: var(--bio);
+      color: #FFF;
+    }
+
+    /* Prominent Check Your Understanding CTA Button */
+    .btn-cyu {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.42rem;
+      padding: 0.36rem 0.88rem;
+      border-radius: 999px;
+      border: 1.5px solid #059669;
+      background: linear-gradient(135deg, #059669, #047857);
+      color: #FFFFFF;
+      font-size: 0.78rem;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 3px 10px rgba(5, 150, 105, 0.25);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      font-family: var(--font);
+    }
+    .btn-cyu:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px rgba(5, 150, 105, 0.36);
+    }
+    .cyu-pill-count {
+      background: rgba(255, 255, 255, 0.22);
+      padding: 0.12rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-weight: 800;
+    }
+
+    /* Check Your Understanding Pop-Up Modal */
+    .cyu-modal {
+      max-width: 720px;
+      width: 100%;
+      max-height: 88vh;
+    }
+    .cyu-progress-wrap {
+      padding: 0.65rem 1.1rem;
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .cyu-bar-track {
+      height: 8px;
+      width: 100%;
+      background: #E2E8F0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .cyu-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #10B981, #059669);
+      width: 0%;
+      transition: width 0.3s ease;
+    }
+    .cyu-tracker-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+    .cyu-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.32rem;
+    }
+    .cyu-q-pill {
+      padding: 0.22rem 0.58rem;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      font-size: 0.73rem;
+      font-weight: 800;
+      cursor: pointer;
+      font-family: var(--font);
+      transition: all 0.15s ease;
+    }
+    .cyu-q-pill.current {
+      border-color: var(--atmo);
+      box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.22);
+      color: var(--atmo);
+    }
+    .cyu-q-pill.mastered {
+      background: var(--bio-bg);
+      border-color: #10B981;
+      color: #065F46;
+    }
+    .cyu-q-pill.retry {
+      background: var(--litho-bg);
+      border-color: #F59E0B;
+      color: #92400E;
+    }
+
+    .cyu-question-text {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--slate-dark);
+      margin: 0.45rem 0 0.85rem;
+      line-height: 1.45;
+    }
+    .cyu-options {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .cyu-opt-btn {
+      width: 100%;
+      text-align: left;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      padding: 0.7rem 0.85rem;
+      border-radius: 12px;
+      border: 1.8px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: var(--font);
+      line-height: 1.4;
+    }
+    .cyu-opt-btn:hover:not(:disabled) {
+      background: var(--atmo-bg);
+      border-color: var(--atmo);
+    }
+    .cyu-opt-btn:disabled { cursor: default; }
+    .cyu-opt-letter {
+      width: 24px;
+      height: 24px;
+      min-width: 24px;
+      border-radius: 50%;
+      background: var(--surface-soft);
+      border: 1.5px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 0.76rem;
+      font-weight: 900;
+      color: var(--slate-mid);
+    }
+    .cyu-opt-btn.opt-correct {
+      background: var(--bio-bg);
+      border-color: #10B981;
+      color: #065F46;
+    }
+    .cyu-opt-btn.opt-correct .cyu-opt-letter {
+      background: #10B981;
+      border-color: #10B981;
+      color: #FFFFFF;
+    }
+    .cyu-opt-btn.opt-wrong {
+      background: var(--human-bg);
+      border-color: #EF4444;
+      color: #991B1B;
+    }
+    .cyu-opt-btn.opt-wrong .cyu-opt-letter {
+      background: #EF4444;
+      border-color: #EF4444;
+      color: #FFFFFF;
+    }
+
+    .cyu-feedback {
+      margin-top: 0.85rem;
+      border-radius: 12px;
+      padding: 0.8rem 0.95rem;
+      font-size: 0.84rem;
+      line-height: 1.48;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .cyu-feedback.fb-correct {
+      background: var(--bio-bg);
+      border: 1.5px solid #6EE7B7;
+      color: #065F46;
+    }
+    .cyu-feedback.fb-wrong {
+      background: #FFF7ED;
+      border: 1.5px solid #FDBA74;
+      color: #7C2D12;
+    }
+    .fb-section-wrong {
+      background: #FEF2F2;
+      border-left: 4px solid #EF4444;
+      padding: 0.5rem 0.7rem;
+      border-radius: 6px;
+      color: #991B1B;
+    }
+    .fb-section-right {
+      background: #ECFDF5;
+      border-left: 4px solid #10B981;
+      padding: 0.5rem 0.7rem;
+      border-radius: 6px;
+      color: #065F46;
+    }
+    .cyu-complete-banner {
+      background: linear-gradient(135deg, #ECFDF5, #D1FAE5);
+      border: 2px solid #10B981;
+      border-radius: 14px;
+      padding: 1rem 1.15rem;
+      margin-bottom: 0.85rem;
+      color: #065F46;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+    }
+    .cyu-footer {
+      padding: 0.72rem 1.1rem;
+      background: var(--surface-soft);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    /* =========================================================================
+       COMPACT BOTTOM INFO DOCK (~14-18% HEIGHT)
+       ========================================================================= */
+    .bottom-dock {
+      background: var(--surface);
+      border-top: 3px solid var(--atmo);
+      padding: 0.62rem 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.38rem;
+      z-index: 40;
+      box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
+      max-height: 22vh;
+      overflow-y: auto;
+    }
+
+    .dock-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .dock-title-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .dock-title { font-size: 0.98rem; font-weight: 800; color: var(--text); }
+    .dock-body { font-size: 0.85rem; color: var(--text-muted); }
+
+    .dock-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .btn-group { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; }
+
+    /* Badges & Buttons */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.14rem 0.52rem;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .b-atmo  { background: var(--atmo-bg);  color: var(--atmo); }
+    .b-bio   { background: var(--bio-bg);   color: var(--bio); }
+    .b-hydro { background: var(--hydro-bg); color: var(--hydro); }
+    .b-litho { background: var(--litho-bg); color: var(--litho); }
+    .b-human { background: var(--human-bg); color: var(--human); }
+    .b-proc  { background: #ECFEFF; color: #0E7490; border: 1px solid #A5F3FC; }
+    .b-role  { background: #F1F5F9; color: #334155; border: 1px solid #CBD5E1; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.36rem 0.8rem;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: var(--font);
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-soft); border-color: #94A3B8; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--atmo); color: #FFF; border-color: var(--atmo); }
+    .btn-primary:hover:not(:disabled) { background: #4338CA; }
+    .btn-cyan { background: #ECFEFF; color: #0E7490; border-color: var(--cyan); }
+    .btn-cyan:hover:not(:disabled) { background: #CFFAFE; }
+    .btn-danger { background: var(--human-bg); color: #991B1B; border-color: #FCA5A5; }
+    .btn-danger:hover:not(:disabled) { background: #FEE2E2; }
+
+    /* =========================================================================
+       SVG INTERACTIVE RESERVOIRS & PATHWAY ARROWS
+       ========================================================================= */
+    .res-node {
+      cursor: pointer;
+      transition: opacity 0.25s ease;
+    }
+    .res-node .node-inner {
+      transition: transform 0.2s ease;
+    }
+    .res-node.dimmed-node { opacity: 0.52; }
+    .res-node.dimmed-node:hover { opacity: 0.78; }
+
+    .node-halo {
+      fill: none;
+      stroke: transparent;
+      stroke-width: 3;
+      transition: all 0.22s ease;
+    }
+    .res-node.active-node .node-halo {
+      stroke: var(--gold);
+      stroke-width: 5;
+      fill: rgba(245, 158, 11, 0.22);
+    }
+    .res-node.next-node .node-halo {
+      stroke: var(--cyan);
+      stroke-width: 4.5;
+      fill: rgba(6, 182, 212, 0.24);
+      animation: pulseCyan 1.4s ease-in-out infinite;
+    }
+    .res-node.next-node:hover .node-inner,
+    .res-node.next-node.hovered .node-inner {
+      transform: scale(1.09);
+    }
+    .res-node.next-node.hovered .node-halo {
+      stroke: #0284C7;
+      stroke-width: 6;
+      fill: rgba(14, 165, 233, 0.34);
+      animation: none;
+    }
+    @keyframes pulseCyan {
+      0%, 100% { stroke-opacity: 1; fill-opacity: 0.28; }
+      50% { stroke-opacity: 0.38; fill-opacity: 0.08; }
+    }
+
+    .node-pill {
+      fill: rgba(255, 255, 255, 0.96);
+      stroke: #94A3B8;
+      stroke-width: 1.5;
+      transition: all 0.2s ease;
+    }
+    .res-node.active-node .node-pill { fill: #FFFBEB; stroke: var(--gold); stroke-width: 2.6; }
+    .res-node.next-node .node-pill { fill: #ECFEFF; stroke: var(--cyan); stroke-width: 2.5; }
+    .res-node.next-node.hovered .node-pill { fill: #CFFAFE; stroke: #0284C7; stroke-width: 3; }
+
+    .node-label {
+      font-size: 12px;
+      font-weight: 800;
+      fill: #0F172A;
+      text-anchor: middle;
+      pointer-events: none;
+    }
+
+    /* Interactive Pathway Arrows */
+    .pathway-group {
+      cursor: pointer;
+      transition: opacity 0.2s ease;
+    }
+    .pathway-group.dimmed { opacity: 0.28; }
+    .pathway-hit {
+      fill: none;
+      stroke: transparent;
+      stroke-width: 22;
+      stroke-linecap: round;
+    }
+    .pathway-line {
+      fill: none;
+      stroke: #06B6D4;
+      stroke-width: 4;
+      stroke-dasharray: 10 6;
+      stroke-linecap: round;
+      animation: dashFlow 0.95s linear infinite;
+      transition: stroke 0.18s ease, stroke-width 0.18s ease;
+    }
+    .pathway-group.hovered .pathway-line {
+      stroke: #F59E0B;
+      stroke-width: 5.5;
+    }
+    .pathway-label-group {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+    }
+    .pathway-group.hovered .pathway-label-group {
+      opacity: 1;
+    }
+    @keyframes dashFlow { to { stroke-dashoffset: -32; } }
+
+    .mini-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; margin-top: 0.3rem; }
+    .mini-table th, .mini-table td { border: 1px solid var(--border); padding: 0.38rem 0.55rem; text-align: left; }
+    .mini-table th { background: var(--surface-soft); font-weight: 800; }
+
+    /* =========================================================================
+       MODAL OVERLAYS
+       ========================================================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.62);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 1rem;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border-radius: 14px;
+      max-width: 820px;
+      width: 100%;
+      max-height: 82vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.32);
+    }
+    .modal-head {
+      padding: 0.8rem 1.1rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .modal-body { padding: 0.9rem 1.1rem; overflow-y: auto; }
+
+    @media (max-width: 820px) {
+      .brand span:not(.course-pill) { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- =========================================================================
+         TOP NAVIGATION BAR
+         ========================================================================= -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">N</div>
+        <span>Nitrogen Cycle Interactive Explorer</span>
+        <span class="course-pill">SNC1W</span>
+      </div>
+    </header>
+
+    <!-- =========================================================================
+         MAIN FULL-HEIGHT DIAGRAM STAGE (~78-82% VIEWPORT)
+         ========================================================================= -->
+    <div class="stage-container">
+      <div class="diagram-viewport" id="pano-viewport">
+        <!-- Floating Zoom Controls -->
+        <div class="zoom-toolbar">
+          <button class="zoom-btn" onclick="panoCam.zoomBy(1.3)" title="Zoom In">+</button>
+          <span class="zoom-readout" id="pano-zoom-pct">100%</span>
+          <button class="zoom-btn" onclick="panoCam.zoomBy(1/1.3)" title="Zoom Out">−</button>
+          <button class="zoom-fit-btn" onclick="panoCam.reset()" title="Reset / Fit View">Reset Fit</button>
+        </div>
+
+        <!-- Floating Top-Left Control Bar -->
+        <div class="floating-hud visible" id="explorer-hud">
+          <button class="btn" onclick="resetExplorer()" title="Reset Nitrogen Atom to Atmosphere">↻ Reset to Atmosphere</button>
+          <button class="btn" id="btn-undo" onclick="undoStep()" disabled title="Step Back One Move">↩ Step Back</button>
+          <button class="btn btn-cyan" onclick="openPathModal()">📋 My Path Table (<span id="step-count-badge">1</span>)</button>
+          <button class="btn btn-primary" onclick="toggleMissionsPopover()">🎯 Worksheet Missions (<span id="mission-count-badge">0/6</span>)</button>
+          <button class="btn-cyu" onclick="openCyuModal()">
+            <span>✅ Check Your Understanding</span>
+            <span class="cyu-pill-count" id="cyu-badge-top">0 / 8 Mastered</span>
+          </button>
+        </div>
+
+        <!-- Worksheet Missions Popover -->
+        <div class="missions-popover" id="missions-popover">
+          <div class="missions-head">
+            <span>🎯 SNC1W Nitrogen Cycle Missions</span>
+            <button class="btn" style="padding:0.18rem 0.55rem;" onclick="toggleMissionsPopover()">✕</button>
+          </div>
+          <div class="missions-list" id="missions-list"></div>
+        </div>
+
+        <!-- Gentle Guidance & Celebration Toast -->
+        <div class="toast" id="toast-msg"></div>
+
+        <!-- PANORAMIC NITROGEN CYCLE SCENE SVG (1200 x 620, ALL 12 RESERVOIRS) -->
+        <svg id="pano-svg" viewBox="0 0 1200 620" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#38BDF8"/>
+              <stop offset="55%" stop-color="#BAE6FD"/>
+              <stop offset="100%" stop-color="#E0F2FE"/>
+            </linearGradient>
+            <linearGradient id="lakeGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#0EA5E9"/>
+              <stop offset="50%" stop-color="#0284C7"/>
+              <stop offset="100%" stop-color="#0369A1"/>
+            </linearGradient>
+            <linearGradient id="soilGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#78350F"/>
+              <stop offset="100%" stop-color="#451A03"/>
+            </linearGradient>
+            <linearGradient id="wetSoilGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#475569"/>
+              <stop offset="100%" stop-color="#1E3A5F"/>
+            </linearGradient>
+            <linearGradient id="bedrockGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#475569"/>
+              <stop offset="55%" stop-color="#334155"/>
+              <stop offset="100%" stop-color="#1E293B"/>
+            </linearGradient>
+            <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#06B6D4"/>
+            </marker>
+            <marker id="arrowGold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#F59E0B"/>
+            </marker>
+          </defs>
+
+          <!-- 1. SKY / ATMOSPHERE -->
+          <rect x="0" y="0" width="1200" height="360" fill="url(#skyGrad)"/>
+          <circle cx="1115" cy="66" r="36" fill="#FDE047" opacity="0.92"/>
+          <circle cx="1115" cy="66" r="48" fill="#FEF08A" opacity="0.35"/>
+
+          <!-- Fluffy Clouds & Atmospheric N2 Molecules -->
+          <g fill="#FFFFFF" opacity="0.88">
+            <ellipse cx="590" cy="74" rx="82" ry="28"/>
+            <ellipse cx="540" cy="80" rx="52" ry="22"/>
+            <ellipse cx="642" cy="80" rx="54" ry="22"/>
+            <ellipse cx="890" cy="86" rx="58" ry="22"/>
+            <ellipse cx="932" cy="80" rx="44" ry="23"/>
+            <ellipse cx="385" cy="78" rx="48" ry="20"/>
+          </g>
+          <!-- Subtle N2 Gas Molecules in Sky -->
+          <g fill="#4F46E5" opacity="0.28" font-size="11" font-weight="900">
+            <text x="495" y="54">N₂</text>
+            <text x="678" y="56">N₂</text>
+            <text x="735" y="88">N₂</text>
+            <text x="445" y="96">N₂</text>
+          </g>
+
+          <!-- 2. LIGHTNING STORM CLOUD (x=165, y=130) -->
+          <g>
+            <!-- Dark Storm Cloud -->
+            <ellipse cx="165" cy="112" rx="68" ry="28" fill="#334155"/>
+            <ellipse cx="122" cy="122" rx="44" ry="22" fill="#475569"/>
+            <ellipse cx="208" cy="122" rx="46" ry="22" fill="#475569"/>
+            <!-- Jagged Yellow Lightning Bolt -->
+            <polygon points="164,132 146,166 164,166 150,204 186,158 168,158 182,132" fill="#FDE047" stroke="#F59E0B" stroke-width="1.5"/>
+            <!-- Rain Streaks -->
+            <g stroke="#38BDF8" stroke-width="2" stroke-linecap="round" opacity="0.72">
+              <line x1="114" y1="146" x2="106" y2="176"/>
+              <line x1="132" y1="148" x2="124" y2="180"/>
+              <line x1="192" y1="148" x2="184" y2="180"/>
+              <line x1="212" y1="146" x2="204" y2="176"/>
+            </g>
+          </g>
+
+          <!-- Distant Rolling Hills -->
+          <path d="M 0 330 Q 150 230 330 330 Z" fill="#86EFAC" opacity="0.55"/>
+          <path d="M 280 332 Q 490 245 690 332 Z" fill="#4ADE80" opacity="0.45"/>
+
+          <!-- 3. LAKE / SURFACE WATER (HYDROSPHERE, x=820..1200, y=332..505) -->
+          <rect x="818" y="332" width="382" height="175" fill="url(#lakeGrad)"/>
+          <!-- Surface Waves -->
+          <path d="M 820 336 Q 852 328 884 336 T 948 336 T 1012 336 T 1076 336 T 1140 336 T 1200 336" fill="none" stroke="#BAE6FD" stroke-width="3"/>
+          <path d="M 845 356 Q 885 350 925 356 T 1005 356 T 1085 356 T 1165 356" fill="none" stroke="#7DD3FC" stroke-width="2" opacity="0.7"/>
+
+          <!-- Green Algal Bloom Patch on Water Surface -->
+          <g opacity="0.88">
+            <ellipse cx="965" cy="348" rx="46" ry="8" fill="#22C55E"/>
+            <ellipse cx="998" cy="353" rx="32" ry="6" fill="#4ADE80"/>
+            <ellipse cx="932" cy="354" rx="26" ry="5" fill="#16A34A"/>
+          </g>
+
+          <!-- Aquatic Plants & Fish (x=1015, y=460) -->
+          <g>
+            <!-- Aquatic Plants -->
+            <path d="M 945 504 Q 935 478 948 456 Q 958 436 944 416" fill="none" stroke="#10B981" stroke-width="6" stroke-linecap="round"/>
+            <path d="M 962 504 Q 972 480 960 460 Q 950 442 964 424" fill="none" stroke="#34D399" stroke-width="5" stroke-linecap="round"/>
+            <path d="M 1072 504 Q 1082 478 1068 456 Q 1058 438 1074 420" fill="none" stroke="#10B981" stroke-width="5.5" stroke-linecap="round"/>
+            <!-- Fish -->
+            <ellipse cx="1015" cy="448" rx="19" ry="9.5" fill="#FBBF24"/>
+            <polygon points="1034,448 1047,439 1047,457" fill="#F59E0B"/>
+            <circle cx="1004" cy="446" r="2" fill="#0F172A"/>
+            <ellipse cx="1080" cy="412" rx="14" ry="7" fill="#38BDF8" stroke="#E0F2FE" stroke-width="1.5"/>
+            <polygon points="1094,412 1104,406 1104,418" fill="#7DD3FC"/>
+          </g>
+
+          <!-- 4. GREEN LAND SURFACE & MEADOW -->
+          <path d="M 0 332 Q 220 310 460 324 Q 680 336 826 332 L 848 365 L 0 365 Z" fill="#22C55E"/>
+          <path d="M 0 342 Q 260 326 520 340 Q 710 348 832 342 L 848 365 L 0 365 Z" fill="#16A34A"/>
+
+          <!-- 5. LEGUMES & LAND PLANTS (x=265, y=278) -->
+          <g>
+            <!-- Leafy Tree -->
+            <rect x="218" y="274" width="10" height="50" fill="#78350F"/>
+            <circle cx="223" cy="252" r="28" fill="#16A34A"/>
+            <circle cx="206" cy="264" r="19" fill="#15803D"/>
+            <circle cx="240" cy="264" r="19" fill="#22C55E"/>
+            <!-- Legume Stalks (Clover / Bean Plants) -->
+            <path d="M 272 328 Q 268 296 276 266" fill="none" stroke="#15803D" stroke-width="4" stroke-linecap="round"/>
+            <ellipse cx="264" cy="284" rx="10" ry="6" fill="#4ADE80"/>
+            <ellipse cx="284" cy="276" rx="10" ry="6" fill="#22C55E"/>
+            <circle cx="276" cy="262" r="6" fill="#F472B6"/>
+            <path d="M 304 328 Q 308 300 300 274" fill="none" stroke="#15803D" stroke-width="3.5" stroke-linecap="round"/>
+            <ellipse cx="292" cy="292" rx="9" ry="5.5" fill="#4ADE80"/>
+            <ellipse cx="312" cy="286" rx="9" ry="5.5" fill="#22C55E"/>
+            <circle cx="300" cy="270" r="5" fill="#F472B6"/>
+          </g>
+
+          <!-- 6. LAND ANIMALS / GRAZING COW (x=445, y=286) -->
+          <g>
+            <rect x="424" y="294" width="38" height="20" rx="8" fill="#F8FAFC" stroke="#475569" stroke-width="1.5"/>
+            <ellipse cx="436" cy="302" rx="7" ry="5" fill="#1E293B"/>
+            <ellipse cx="450" cy="306" rx="6" ry="4" fill="#1E293B"/>
+            <rect x="429" y="313" width="4.5" height="14" fill="#334155"/>
+            <rect x="452" y="313" width="4.5" height="14" fill="#334155"/>
+            <circle cx="465" cy="292" r="8.5" fill="#F8FAFC" stroke="#475569" stroke-width="1.5"/>
+            <circle cx="468" cy="291" r="1.6" fill="#0F172A"/>
+          </g>
+
+          <!-- 7. FERTILIZER FACTORY (HABER-BOSCH, x=635, y=282) -->
+          <g>
+            <rect x="602" y="286" width="66" height="40" rx="3" fill="#64748B"/>
+            <rect x="610" y="256" width="16" height="32" rx="6" fill="#94A3B8" stroke="#475569" stroke-width="1.5"/>
+            <rect x="630" y="252" width="16" height="36" rx="6" fill="#CBD5E1" stroke="#475569" stroke-width="1.5"/>
+            <rect x="652" y="264" width="10" height="24" fill="#334155"/>
+            <rect x="612" y="298" width="12" height="12" fill="#FEF08A"/>
+            <rect x="630" y="298" width="12" height="12" fill="#FEF08A"/>
+            <text x="635" y="322" text-anchor="middle" fill="#FFFFFF" font-size="8.5" font-weight="900">NH₃ / NO₃⁻</text>
+          </g>
+
+          <!-- 8. VEHICLES & INDUSTRY (NOx EMISSIONS, x=775, y=248) -->
+          <g>
+            <!-- Industrial Smokestack -->
+            <rect x="762" y="274" width="32" height="54" fill="#475569"/>
+            <rect x="772" y="242" width="12" height="34" fill="#334155"/>
+            <!-- Car / Truck -->
+            <rect x="720" y="308" width="38" height="16" rx="4" fill="#DC2626"/>
+            <rect x="728" y="300" width="20" height="10" rx="3" fill="#FCA5A5"/>
+            <circle cx="729" cy="325" r="5" fill="#0F172A"/>
+            <circle cx="749" cy="325" r="5" fill="#0F172A"/>
+            <!-- NOx Exhaust Plume -->
+            <path d="M 778 238 Q 764 202 786 172 Q 802 146 782 118" fill="none" stroke="#64748B" stroke-width="13" stroke-linecap="round" opacity="0.48"/>
+            <text x="798" y="186" fill="#475569" font-size="10.5" font-weight="900">NOₓ</text>
+          </g>
+
+          <!-- 9. SUBSURFACE CROSS-SECTION: SOIL, WETLAND EDGE & BEDROCK -->
+          <!-- Topsoil Band (y=362..475) -->
+          <path d="M 0 362 L 835 362 L 855 475 L 0 475 Z" fill="url(#soilGrad)"/>
+          <!-- Waterlogged Wetland Soil Edge (x=680..855, y=362..505) -->
+          <path d="M 685 362 L 835 362 L 865 505 L 670 505 Z" fill="url(#wetSoilGrad)" opacity="0.82"/>
+          <!-- Deep Subsoil / Bedrock (y=475..620) -->
+          <rect x="0" y="475" width="1200" height="145" fill="url(#bedrockGrad)"/>
+          <!-- Sedimentary Strata Lines -->
+          <line x1="0" y1="535" x2="1200" y2="535" stroke="#64748B" stroke-width="1.5" stroke-dasharray="12 8" opacity="0.45"/>
+          <line x1="0" y1="585" x2="1200" y2="585" stroke="#64748B" stroke-width="1.5" stroke-dasharray="14 10" opacity="0.4"/>
+
+          <!-- 10. LEGUME ROOTS WITH ROOT NODULES & SOIL AMMONIA ZONE (x=245, y=468) -->
+          <g>
+            <!-- Branching Roots -->
+            <path d="M 272 362 Q 262 396 240 426 M 272 362 Q 282 398 298 424 M 270 382 L 252 406 M 276 388 L 288 412" fill="none" stroke="#D97706" stroke-width="2.8" stroke-linecap="round"/>
+            <!-- Pinkish-Tan Root Nodules (Nitrogen-Fixing Bacteria) -->
+            <circle cx="256" cy="396" r="5" fill="#FDBA74" stroke="#9A3412" stroke-width="1.2"/>
+            <circle cx="244" cy="416" r="4.5" fill="#FDBA74" stroke="#9A3412" stroke-width="1.2"/>
+            <circle cx="284" cy="402" r="5" fill="#FDBA74" stroke="#9A3412" stroke-width="1.2"/>
+            <circle cx="292" cy="418" r="4.5" fill="#FDBA74" stroke="#9A3412" stroke-width="1.2"/>
+            <!-- Soil Ammonia Zone Glow & Microbe Dots -->
+            <ellipse cx="245" cy="468" rx="68" ry="22" fill="#F59E0B" opacity="0.24"/>
+            <circle cx="215" cy="466" r="3.5" fill="#FDE047"/>
+            <circle cx="235" cy="476" r="3" fill="#FDE047"/>
+            <circle cx="272" cy="462" r="3.5" fill="#FDE047"/>
+          </g>
+
+          <!-- 11. DECOMPOSERS & WASTE ZONE (x=430, y=405) -->
+          <g>
+            <!-- Mushrooms -->
+            <rect x="412" y="396" width="5" height="13" fill="#FEF3C7"/>
+            <path d="M 404 397 A 11 9 0 0 1 426 397 Z" fill="#F59E0B"/>
+            <rect x="444" y="400" width="4.5" height="11" fill="#FEF3C7"/>
+            <path d="M 438 401 A 8.5 7 0 0 1 455 401 Z" fill="#EF4444"/>
+            <!-- Fallen Leaves & Microbe Dots -->
+            <ellipse cx="430" cy="416" rx="10" ry="4" fill="#B45309"/>
+            <circle cx="400" cy="414" r="2.5" fill="#A7F3D0"/>
+            <circle cx="462" cy="412" r="2.5" fill="#A7F3D0"/>
+          </g>
+
+          <!-- 12. SOIL NITRATES ZONE (x=560, y=518) -->
+          <g>
+            <ellipse cx="560" cy="518" rx="78" ry="24" fill="#0EA5E9" opacity="0.24" stroke="#38BDF8" stroke-width="1.5" stroke-dasharray="6 4"/>
+            <circle cx="520" cy="516" r="4" fill="#7DD3FC"/>
+            <circle cx="548" cy="526" r="3.5" fill="#FDE047"/>
+            <circle cx="592" cy="514" r="4" fill="#7DD3FC"/>
+          </g>
+
+          <!-- 13. DENITRIFYING BACTERIA & RISING N2 BUBBLES (x=735, y=465) -->
+          <g>
+            <ellipse cx="735" cy="465" rx="48" ry="20" fill="#10B981" opacity="0.25"/>
+            <!-- Rising N2 Gas Bubbles -->
+            <circle cx="728" cy="430" r="4.5" fill="none" stroke="#A7F3D0" stroke-width="1.8"/>
+            <circle cx="742" cy="402" r="5.5" fill="none" stroke="#A7F3D0" stroke-width="1.8"/>
+            <circle cx="732" cy="374" r="4" fill="none" stroke="#A7F3D0" stroke-width="1.8"/>
+          </g>
+
+          <!-- INTERACTIVE PATHWAY ARROWS & RESERVOIR NODES -->
+          <g id="pathway-layer"></g>
+          <g id="nodes-layer"></g>
+
+          <!-- ANIMATED NITROGEN ATOM -->
+          <g id="nitrogen-atom" transform="translate(590, 74)" style="pointer-events:none;">
+            <circle r="19" fill="#0F172A" stroke="#FDE047" stroke-width="3.5"/>
+            <text y="6" text-anchor="middle" fill="#FFFFFF" font-size="16" font-weight="900">N</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <!-- =========================================================================
+         COMPACT BOTTOM INFO DOCK
+         ========================================================================= -->
+    <footer class="bottom-dock" id="bottom-dock">
+      <div class="dock-top">
+        <div class="dock-title-group" id="dock-header"></div>
+        <div id="dock-step-badge"></div>
+      </div>
+      <div class="dock-body" id="dock-body"></div>
+      <div class="dock-actions" id="dock-actions"></div>
+    </footer>
+  </div>
+
+  <!-- MODAL: MY PATH TABLE -->
+  <div class="modal-backdrop" id="path-modal" onclick="if(event.target===this) closePathModal()">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 style="font-size:0.98rem;">📋 My Nitrogen Path Table (SNC1W)</h3>
+        <div class="btn-group">
+          <button class="btn btn-danger" onclick="resetExplorer(); closePathModal();">🗑 Clear Path</button>
+          <button class="btn" onclick="closePathModal()">✕ Close</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <table class="mini-table">
+          <thead>
+            <tr>
+              <th>Step</th>
+              <th>Nitrogen Reservoir</th>
+              <th>Earth System / Sphere</th>
+              <th>How It Got There</th>
+            </tr>
+          </thead>
+          <tbody id="path-log-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CHECK YOUR UNDERSTANDING (8 MC QUESTIONS) -->
+  <div class="modal-backdrop" id="cyu-modal" onclick="if(event.target===this) closeCyuModal()">
+    <div class="modal cyu-modal">
+      <div class="modal-head">
+        <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+          <h3 style="font-size:1rem;">✅ Check Your Understanding (Nitrogen Cycle)</h3>
+          <span class="badge b-bio" id="cyu-modal-mastery">0 / 8 Mastered</span>
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-danger" onclick="resetCyuQuiz()" title="Reset all answers and progress">↻ Reset Quiz</button>
+          <button class="btn" onclick="closeCyuModal()">✕ Close</button>
+        </div>
+      </div>
+
+      <div class="cyu-progress-wrap">
+        <div class="cyu-bar-track"><div class="cyu-bar-fill" id="cyu-bar-fill"></div></div>
+        <div class="cyu-tracker-row">
+          <div class="cyu-pills" id="cyu-pills"></div>
+          <span style="font-size:0.75rem; font-weight:700; color:var(--text-muted);" id="cyu-stats">Attempts: 0</span>
+        </div>
+      </div>
+
+      <div class="modal-body" id="cyu-modal-body"></div>
+      <div class="cyu-footer" id="cyu-footer"></div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       SMOOTH SVG CAMERA CONTROLLER (ZOOM, PAN, WHEEL, 6PX DRAG THRESHOLD)
+       ========================================================================= */
+    class SvgCamera {
+      constructor(svgId, viewportId, readoutId, baseW, baseH) {
+        this.svg = document.getElementById(svgId);
+        this.viewport = document.getElementById(viewportId);
+        this.readout = document.getElementById(readoutId);
+        this.baseW = baseW;
+        this.baseH = baseH;
+        this.vb = { x: 0, y: 0, w: baseW, h: baseH };
+        this.animId = null;
+        this.isDragging = false;
+        this.dragMoved = false;
+        this.startX = 0;
+        this.startY = 0;
+        this.startVb = null;
+        this.bindEvents();
+        this.apply();
+      }
+
+      get zoom() { return this.baseW / this.vb.w; }
+
+      clamp(vb) {
+        const minW = this.baseW / 3.5; // Max 350% zoom
+        const maxW = this.baseW;       // Min 100% zoom
+        const w = Math.max(minW, Math.min(maxW, vb.w));
+        const h = w * (this.baseH / this.baseW);
+        const x = Math.max(0, Math.min(this.baseW - w, vb.x));
+        const y = Math.max(0, Math.min(this.baseH - h, vb.y));
+        return { x, y, w, h };
+      }
+
+      apply() {
+        this.vb = this.clamp(this.vb);
+        this.svg.setAttribute('viewBox', `${this.vb.x.toFixed(1)} ${this.vb.y.toFixed(1)} ${this.vb.w.toFixed(1)} ${this.vb.h.toFixed(1)}`);
+        if (this.readout) this.readout.textContent = `${Math.round(this.zoom * 100)}%`;
+      }
+
+      animateTo(targetVb, duration = 420) {
+        if (this.animId) cancelAnimationFrame(this.animId);
+        const startVb = { ...this.vb };
+        const endVb = this.clamp(targetVb);
+        const t0 = performance.now();
+        const step = (now) => {
+          const p = Math.min(1, (now - t0) / duration);
+          const e = p < 0.5 ? 2 * p * p : -1 + (4 - 2 * p) * p;
+          this.vb = {
+            x: startVb.x + (endVb.x - startVb.x) * e,
+            y: startVb.y + (endVb.y - startVb.y) * e,
+            w: startVb.w + (endVb.w - startVb.w) * e,
+            h: startVb.h + (endVb.h - startVb.h) * e
+          };
+          this.apply();
+          if (p < 1) this.animId = requestAnimationFrame(step);
+        };
+        this.animId = requestAnimationFrame(step);
+      }
+
+      zoomBy(factor, clientX = null, clientY = null) {
+        const rect = this.svg.getBoundingClientRect();
+        const rx = clientX !== null ? (clientX - rect.left) / rect.width : 0.5;
+        const ry = clientY !== null ? (clientY - rect.top) / rect.height : 0.5;
+        const newW = this.vb.w / factor;
+        const newH = this.vb.h / factor;
+        const target = {
+          x: this.vb.x + (this.vb.w - newW) * rx,
+          y: this.vb.y + (this.vb.h - newH) * ry,
+          w: newW,
+          h: newH
+        };
+        if (clientX !== null) {
+          this.vb = target;
+          this.apply();
+        } else {
+          this.animateTo(target, 260);
+        }
+      }
+
+      reset() {
+        this.animateTo({ x: 0, y: 0, w: this.baseW, h: this.baseH }, 380);
+      }
+
+      bindEvents() {
+        this.viewport.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          const factor = e.deltaY < 0 ? 1.16 : 1 / 1.16;
+          this.zoomBy(factor, e.clientX, e.clientY);
+        }, { passive: false });
+
+        this.viewport.addEventListener('pointerdown', (e) => {
+          if (e.target.closest('.zoom-toolbar') || e.target.closest('.floating-hud') ||
+              e.target.closest('.missions-popover')) return;
+          this.isDragging = true;
+          this.dragMoved = false;
+          this.startX = e.clientX;
+          this.startY = e.clientY;
+          this.startVb = { ...this.vb };
+        });
+
+        window.addEventListener('pointermove', (e) => {
+          if (!this.isDragging) return;
+          const dx = e.clientX - this.startX;
+          const dy = e.clientY - this.startY;
+          if (Math.hypot(dx, dy) > 6) this.dragMoved = true;
+          if (!this.dragMoved) return;
+          const rect = this.svg.getBoundingClientRect();
+          const scaleX = this.startVb.w / rect.width;
+          const scaleY = this.startVb.h / rect.height;
+          this.vb = {
+            x: this.startVb.x - dx * scaleX,
+            y: this.startVb.y - dy * scaleY,
+            w: this.startVb.w,
+            h: this.startVb.h
+          };
+          this.apply();
+        });
+
+        window.addEventListener('pointerup', () => {
+          this.isDragging = false;
+        });
+      }
+    }
+
+    /* =========================================================================
+       DATA MODEL: 12 RESERVOIRS & COMPLETE SNC1W NITROGEN TRANSITION GRAPH
+       ========================================================================= */
+    const RESERVOIRS = {
+      atmosphere:   { id: 'atmosphere',   name: 'Atmospheric N₂ (78%)',   x: 590,  y: 74,  sphere: 'Atmosphere',     badge: 'b-atmo',  color: '#4F46E5' },
+      lightning:    { id: 'lightning',    name: 'Lightning Storm',        x: 165,  y: 130, sphere: 'Atmosphere',     badge: 'b-atmo',  color: '#4F46E5' },
+      plants:       { id: 'plants',       name: 'Legumes & Land Plants',  x: 265,  y: 278, sphere: 'Biosphere',      badge: 'b-bio',   color: '#059669' },
+      animals:      { id: 'animals',      name: 'Land Animals',           x: 445,  y: 286, sphere: 'Biosphere',      badge: 'b-bio',   color: '#059669' },
+      fertilizer:   { id: 'fertilizer',   name: 'Fertilizer Factory',     x: 635,  y: 282, sphere: 'Anthroposphere', badge: 'b-human', color: '#DC2626' },
+      emissions:    { id: 'emissions',    name: 'Vehicles & Industry',    x: 775,  y: 248, sphere: 'Anthroposphere', badge: 'b-human', color: '#DC2626' },
+      decomposers:  { id: 'decomposers',  name: 'Decomposers & Waste',    x: 430,  y: 405, sphere: 'Biosphere',      badge: 'b-bio',   color: '#059669' },
+      ammonia:      { id: 'ammonia',      name: 'Soil Ammonia (NH₃/NH₄⁺)',x: 245,  y: 468, sphere: 'Lithosphere',    badge: 'b-litho', color: '#D97706' },
+      nitrates:     { id: 'nitrates',     name: 'Soil Nitrates (NO₃⁻)',   x: 560,  y: 518, sphere: 'Lithosphere',    badge: 'b-litho', color: '#D97706' },
+      denitrifying: { id: 'denitrifying', name: 'Denitrifying Bacteria',  x: 735,  y: 465, sphere: 'Biosphere',      badge: 'b-bio',   color: '#059669' },
+      water:        { id: 'water',        name: 'Lakes & Surface Water',  x: 965,  y: 355, sphere: 'Hydrosphere',    badge: 'b-hydro', color: '#0284C7' },
+      aquatic:      { id: 'aquatic',      name: 'Algae & Aquatic Life',   x: 1015, y: 460, sphere: 'Biosphere',      badge: 'b-hydro', color: '#0284C7' }
+    };
+
+    const PATHWAYS = {
+      'atmosphere->lightning':   { proc: 'Atmospheric Fixation', short: 'Lightning splits N₂ → Storm',           desc: 'High energy from lightning breaks the strong triple bond of atmospheric nitrogen gas (N₂), combining it with oxygen to form nitrogen oxides and nitrates.' },
+      'atmosphere->ammonia':     { proc: 'Biological Fixation',  short: 'Root bacteria → Soil Ammonia',          desc: 'Nitrogen-fixing bacteria in soil and legume root nodules (peas, beans, clover) convert unusable N₂ gas into ammonia (NH₃) and ammonium (NH₄⁺).' },
+      'atmosphere->fertilizer':  { proc: 'Industrial Fixation',  short: 'Haber-Bosch → Fertilizer Factory',      desc: 'Humans use the Haber-Bosch process (high heat and pressure) to convert atmospheric N₂ gas into synthetic agricultural fertilizers.' },
+      'atmosphere->emissions':   { proc: 'High-Heat Combustion', short: 'Engines & plants → NOₓ Emissions',      desc: 'High temperatures inside car engines and power plants cause atmospheric N₂ and O₂ to react, creating nitrogen oxide (NOₓ) air pollutants.' },
+      'lightning->nitrates':     { proc: 'Rain Deposition',      short: 'Rain carries NO₃⁻ → Soil Nitrates',     desc: 'Rainwater dissolves nitrates formed by lightning and deposits them directly into the soil where plant roots can absorb them.' },
+      'lightning->water':        { proc: 'Direct Rainfall',      short: 'Rain falls → Lakes & Water',            desc: 'Lightning-fixed nitrates dissolve in raindrops and fall directly into lakes, rivers, and oceans.' },
+      'ammonia->nitrates':       { proc: 'Nitrification',        short: 'Nitrifying bacteria → Soil Nitrates',   desc: 'Nitrifying bacteria in oxygen-rich soil convert ammonia/ammonium (NH₃/NH₄⁺) into nitrites (NO₂⁻) and then into nitrates (NO₃⁻), the main form plants absorb.' },
+      'ammonia->plants':         { proc: 'Direct Uptake',        short: 'Root absorption → Land Plants',         desc: 'Some land plants absorb ammonium ions (NH₄⁺) directly through their roots to build amino acids and proteins.' },
+      'nitrates->plants':        { proc: 'Assimilation',         short: 'Roots absorb NO₃⁻ → Land Plants',       desc: 'Plants absorb water-soluble nitrates (NO₃⁻) through their roots and assimilate the nitrogen to build essential proteins and DNA.' },
+      'nitrates->denitrifying':  { proc: 'Anaerobic Uptake',     short: 'Wetland soil → Denitrifying Bacteria',  desc: 'In low-oxygen or waterlogged soils, denitrifying bacteria take in soil nitrates (NO₃⁻) instead of oxygen for respiration.' },
+      'nitrates->water':         { proc: 'Leaching & Runoff',    short: 'Rain runoff → Lakes & Water',           desc: 'Because nitrates dissolve easily in water, heavy rain leaches excess soil nitrates (especially from fertilized farms) into groundwater, rivers, and lakes.' },
+      'plants->animals':         { proc: 'Consumption',          short: 'Eaten by animals → Land Animals',       desc: 'Animals cannot make their own nitrogen compounds from soil; they eat plants (or other animals) to obtain nitrogen for proteins and DNA.' },
+      'plants->decomposers':     { proc: 'Death & Leaf Litter',  short: 'Dead plants → Decomposers',             desc: 'When leaves fall or plants die, their nitrogen-rich tissues enter the soil for fungi and bacteria to break down.' },
+      'animals->decomposers':    { proc: 'Waste & Decay',        short: 'Waste & decay → Decomposers',           desc: 'Animal urine, manure, and dead bodies return organic nitrogen compounds to the soil ecosystem.' },
+      'animals->water':          { proc: 'Manure Runoff',        short: 'Livestock waste → Lakes & Water',       desc: 'Rainwater washes nitrogen-rich manure from pastures and feedlots directly into nearby streams and lakes.' },
+      'decomposers->ammonia':    { proc: 'Ammonification',       short: 'Decay → Soil Ammonia',                  desc: 'Decomposer bacteria and fungi break down dead organisms and waste, converting organic nitrogen back into ammonia (NH₃) and ammonium (NH₄⁺) in the soil.' },
+      'denitrifying->atmosphere':{ proc: 'Denitrification',      short: 'Released as N₂ → Atmosphere',           desc: 'Denitrifying bacteria convert nitrates (NO₃⁻) back into nitrogen gas (N₂), releasing it into the atmosphere and completing the nitrogen cycle.' },
+      'fertilizer->nitrates':    { proc: 'Synthetic Fertilizer', short: 'Spread on crops → Soil Nitrates',       desc: 'Farmers apply nitrate-rich synthetic fertilizers to boost crop yields, dramatically increasing soil nitrate concentrations.' },
+      'fertilizer->ammonia':     { proc: 'Ammonia Fertilizer',   short: 'Applied to soil → Soil Ammonia',        desc: 'Ammonium and anhydrous ammonia fertilizers are added to farm fields, adding large amounts of reactive nitrogen to the soil.' },
+      'emissions->atmosphere':   { proc: 'Smog & Greenhouse Gas',short: 'NOₓ & N₂O → Atmosphere',                desc: 'Fossil fuel burning releases nitrogen oxides (NOₓ, causing urban smog) and nitrous oxide (N₂O, a potent greenhouse gas) into the air.' },
+      'emissions->nitrates':     { proc: 'Acid Precipitation',   short: 'Nitric acid rain → Soil',               desc: 'Nitrogen oxides (NOₓ) react with water vapour in clouds to form nitric acid rain, adding nitrogen and acidifying forest soils.' },
+      'emissions->water':        { proc: 'Acid Rain on Water',   short: 'Acid rain → Lakes & Water',             desc: 'Acid precipitation falls into lakes and rivers, adding dissolved nitrogen and lowering water pH, which stresses fish and amphibians.' },
+      'water->aquatic':          { proc: 'Eutrophication / Uptake', short: 'Algal bloom → Aquatic Life',         desc: 'Algae and aquatic plants absorb dissolved nitrates; excess nitrogen runoff causes rapid algal blooms (eutrophication) that block sunlight.' },
+      'water->denitrifying':     { proc: 'Wetland Filtering',    short: 'Sediment uptake → Denitrifying Bacteria', desc: 'Anaerobic bacteria living in wetland mud and lake sediments take in dissolved nitrates from surface water.' },
+      'aquatic->water':          { proc: 'Aquatic Decay & Dead Zones', short: 'Algae die & decay → Water',       desc: 'When algal blooms and aquatic animals die, decomposing bacteria consume massive amounts of dissolved oxygen, creating hypoxic "dead zones" while releasing nitrogen back into the water.' },
+      'aquatic->animals':        { proc: 'Aquatic Food Web',     short: 'Fish eaten → Land Animals',             desc: 'Land predators like bears, herons, and humans eat fish, transferring nitrogen from aquatic ecosystems back onto land.' }
+    };
+
+    /* =========================================================================
+       6 AUTO-TRACKED SNC1W WORKSHEET MISSIONS
+       ========================================================================= */
+    const MISSIONS = [
+      { id: 0, title: '1. Biological Fixation to Food Chain', desc: 'Atmospheric N₂ → Soil Ammonia → Soil Nitrates → Legumes & Land Plants → Land Animals', done: false },
+      { id: 1, title: '2. Complete the Cycle (Denitrification)', desc: 'Move nitrogen from Soil Nitrates → Denitrifying Bacteria → Atmospheric N₂', done: false },
+      { id: 2, title: '3. Nature\'s Two Fixers', desc: 'Fix atmospheric N₂ in 2 natural ways: via Lightning Storm AND via Soil Ammonia (nitrogen-fixing bacteria)', done: false },
+      { id: 3, title: '4. Decomposer Recycle (Ammonification)', desc: 'Return nitrogen from Plants or Animals through Decomposers & Waste → Soil Ammonia', done: false },
+      { id: 4, title: '5. Fertilizer & Algal Bloom', desc: 'Atmospheric N₂ → Fertilizer Factory → Soil Nitrates → Lakes & Surface Water → Algae & Aquatic Life', done: false },
+      { id: 5, title: '6. Fossil Fuels & Acid Rain', desc: 'Atmospheric N₂ → Vehicles & Industry → (Soil Nitrates OR Lakes & Surface Water)', done: false }
+    ];
+
+    /* =========================================================================
+       CHECK YOUR UNDERSTANDING: 8 SNC1W NITROGEN CYCLE MC QUESTIONS
+       ========================================================================= */
+    const CYU_QUESTIONS = [
+      {
+        id: 0,
+        topic: 'Atmospheric N₂ & Living Things',
+        question: 'Why can\'t most plants and animals directly use the nitrogen gas (N₂) that makes up ~78% of Earth\'s atmosphere?',
+        options: [
+          {
+            text: 'N₂ atoms are held together by a very strong bond and must first be "fixed" into usable compounds like ammonia or nitrates so organisms can build proteins and DNA.',
+            correct: true
+          },
+          {
+            text: 'Nitrogen gas is toxic to all living cells and is never needed by plants or animals.',
+            correct: false,
+            whyWrong: 'Nitrogen is essential for every living organism—it is a key building block of proteins and DNA.'
+          },
+          {
+            text: 'Atmospheric N₂ only exists high in outer space and never touches plants or soil.',
+            correct: false,
+            whyWrong: 'N₂ makes up about 78% of the air we breathe right at Earth\'s surface, surrounding plants and animals constantly.'
+          },
+          {
+            text: 'Plants can only absorb nitrogen directly as solid limestone rock through their leaves.',
+            correct: false,
+            whyWrong: 'Plants absorb dissolved nitrogen compounds (like nitrates and ammonium) through their roots, not solid limestone.'
+          }
+        ],
+        whyRight: 'Even though air is ~78% N₂, the two nitrogen atoms are locked together by a very strong triple bond. Nitrogen fixation is required to convert N₂ into usable ammonia or nitrates for building proteins and DNA.'
+      },
+      {
+        id: 1,
+        topic: 'Biological Nitrogen Fixation',
+        question: 'What is the key role of nitrogen-fixing bacteria living in soil and in the root nodules of legumes (peas, beans, clover)?',
+        options: [
+          {
+            text: 'They convert atmospheric N₂ gas into ammonia/ammonium (NH₃/NH₄⁺) that enters the soil cycle.',
+            correct: true
+          },
+          {
+            text: 'They turn soil nitrates back into N₂ gas and release it into the air.',
+            correct: false,
+            whyWrong: 'Converting nitrates back into N₂ gas is denitrification (done by denitrifying bacteria), not nitrogen fixation.'
+          },
+          {
+            text: 'They burn fossil fuels underground to create synthetic fertilizers.',
+            correct: false,
+            whyWrong: 'Fossil fuel combustion and the Haber-Bosch process are industrial human activities, not biological bacteria.'
+          },
+          {
+            text: 'They block plant roots from absorbing water so the soil stays dry.',
+            correct: false,
+            whyWrong: 'Legume root nodules have a mutualistic relationship with plants, supplying usable nitrogen in exchange for sugars.'
+          }
+        ],
+        whyRight: 'Nitrogen-fixing bacteria (especially in legume root nodules) perform biological fixation, turning unusable N₂ gas into ammonia/ammonium (NH₃/NH₄⁺).'
+      },
+      {
+        id: 2,
+        topic: 'Atmospheric Fixation (Lightning)',
+        question: 'How does lightning naturally add usable nitrogen to terrestrial and aquatic ecosystems?',
+        options: [
+          {
+            text: 'The high energy of lightning breaks apart N₂ molecules and combines them with oxygen to form nitrates that fall in rain.',
+            correct: true
+          },
+          {
+            text: 'Lightning cools the atmosphere so N₂ freezes into solid ammonia hailstones.',
+            correct: false,
+            whyWrong: 'Lightning generates extreme heat and electrical energy—it does not freeze nitrogen gas.'
+          },
+          {
+            text: 'Lightning pushes dead fish out of lakes and onto farm fields.',
+            correct: false,
+            whyWrong: 'Atmospheric fixation happens chemically in the air when lightning splits N₂ and reacts it with oxygen.'
+          },
+          {
+            text: 'Lightning destroys all nitrates in rainwater so plants cannot grow.',
+            correct: false,
+            whyWrong: 'Lightning actually creates usable nitrates that dissolve in rain and fertilize soil and water.'
+          }
+        ],
+        whyRight: 'Lightning provides the intense energy needed to split the strong N₂ bond, allowing nitrogen to combine with oxygen and dissolve in rain as nitrates (NO₃⁻).'
+      },
+      {
+        id: 3,
+        topic: 'Nitrification & Assimilation',
+        question: 'How does soil ammonia (NH₃/NH₄⁺) become usable plant protein?',
+        options: [
+          {
+            text: 'Nitrifying bacteria convert ammonia into nitrites and then nitrates (NO₃⁻), which plant roots absorb and assimilate into proteins and DNA.',
+            correct: true
+          },
+          {
+            text: 'Ammonia evaporates into the sky and turns into sunlight for photosynthesis.',
+            correct: false,
+            whyWrong: 'Matter (nitrogen) cannot turn into sunlight energy; soil bacteria must convert ammonia into nitrates for roots to absorb.'
+          },
+          {
+            text: 'Denitrifying bacteria turn ammonia into plastic polymers inside plant stems.',
+            correct: false,
+            whyWrong: 'Denitrifying bacteria convert nitrates back into N₂ gas, not ammonia into plant proteins.'
+          },
+          {
+            text: 'Land animals eat soil ammonia directly and breathe it onto plant leaves.',
+            correct: false,
+            whyWrong: 'Animals get nitrogen by eating plants or other animals; plants absorb nitrates from the soil through their roots.'
+          }
+        ],
+        whyRight: 'In oxygen-rich soil, nitrifying bacteria perform nitrification (ammonia → nitrites → nitrates). Plants then absorb nitrates through their roots and assimilate nitrogen into proteins and DNA.'
+      },
+      {
+        id: 4,
+        topic: 'Ammonification (Decomposers)',
+        question: 'How do decomposers (bacteria and fungi) keep nitrogen cycling when plants and animals die or produce waste?',
+        options: [
+          {
+            text: 'They break down dead tissues and waste through ammonification, returning ammonia/ammonium to the soil.',
+            correct: true
+          },
+          {
+            text: 'They lock nitrogen permanently inside rocks so it can never be reused.',
+            correct: false,
+            whyWrong: 'Decomposers recycle organic nitrogen back into the soil so new plants can use it.'
+          },
+          {
+            text: 'They convert dead leaves directly into lightning bolts in the atmosphere.',
+            correct: false,
+            whyWrong: 'Decomposers work in the soil, breaking down organic matter chemically into ammonia/ammonium.'
+          },
+          {
+            text: 'They destroy nitrogen atoms so ecosystems slowly run out of nitrogen.',
+            correct: false,
+            whyWrong: 'Matter cannot be created or destroyed; decomposers rearrange nitrogen back into usable soil compounds.'
+          }
+        ],
+        whyRight: 'Through ammonification, soil bacteria and fungi break down dead organisms, urine, and manure, releasing ammonia (NH₃) and ammonium (NH₄⁺) back into the soil.'
+      },
+      {
+        id: 5,
+        topic: 'Denitrification',
+        question: 'Which organisms and conditions return nitrogen back to the atmosphere as N₂ gas, completing the cycle?',
+        options: [
+          {
+            text: 'Denitrifying bacteria in low-oxygen, waterlogged soils convert nitrates (NO₃⁻) back into atmospheric N₂ gas.',
+            correct: true
+          },
+          {
+            text: 'Legume plants exhale N₂ gas through their flowers on sunny afternoons.',
+            correct: false,
+            whyWrong: 'Legumes host nitrogen-fixing bacteria that take N₂ in—they do not perform denitrification.'
+          },
+          {
+            text: 'Nitrifying bacteria in dry desert sand turn ammonia into N₂ gas.',
+            correct: false,
+            whyWrong: 'Nitrifying bacteria convert ammonia into nitrates in oxygen-rich soil; denitrifying bacteria require low-oxygen conditions.'
+          },
+          {
+            text: 'Fish and frogs convert dissolved oxygen into N₂ gas when they swim.',
+            correct: false,
+            whyWrong: 'Animals do not perform denitrification; anaerobic denitrifying bacteria in wetland mud and waterlogged soils do.'
+          }
+        ],
+        whyRight: 'Denitrifying bacteria thrive in low-oxygen (anaerobic), waterlogged soils and wetland sediments, converting nitrates (NO₃⁻) back into N₂ gas.'
+      },
+      {
+        id: 6,
+        topic: 'Fertilizer Runoff & Eutrophication',
+        question: 'Why can excess synthetic nitrogen fertilizer washing off farms into lakes kill fish?',
+        options: [
+          {
+            text: 'Excess nitrates cause rapid algal blooms; when the algae die and decompose, bacteria use up dissolved oxygen, creating hypoxic dead zones.',
+            correct: true
+          },
+          {
+            text: 'Nitrates freeze the lake water solid even in the middle of summer.',
+            correct: false,
+            whyWrong: 'Dissolved nitrates do not freeze water; they act as nutrients that trigger explosive algae growth.'
+          },
+          {
+            text: 'Fertilizer immediately turns all algae into solid limestone rocks.',
+            correct: false,
+            whyWrong: 'Fertilizer accelerates algae growth (eutrophication), leading to oxygen depletion when the algae die and decay.'
+          },
+          {
+            text: 'Fish drink the nitrates and immediately float out of the lake into the atmosphere.',
+            correct: false,
+            whyWrong: 'Fish die from suffocation (lack of dissolved oxygen) caused by decomposers breaking down dead algal blooms.'
+          }
+        ],
+        whyRight: 'Runoff of excess nitrates causes eutrophication (algal blooms). When the massive bloom dies, decomposer bacteria consume dissolved oxygen, leaving too little oxygen for fish.'
+      },
+      {
+        id: 7,
+        topic: 'Fossil Fuels & Acid Rain',
+        question: 'How does burning fossil fuels in vehicles and power plants affect the nitrogen cycle?',
+        options: [
+          {
+            text: 'High-temperature combustion produces nitrogen oxides (NOₓ), contributing to smog and nitric acid precipitation that acidifies soil and lakes.',
+            correct: true
+          },
+          {
+            text: 'Car engines remove all excess nitrates from lakes and turn them into clean drinking water.',
+            correct: false,
+            whyWrong: 'Car engines add nitrogen oxides (NOₓ) to the air, which worsen air quality and acid rain.'
+          },
+          {
+            text: 'Burning gasoline stops lightning from ever forming in storm clouds.',
+            correct: false,
+            whyWrong: 'Fossil fuel combustion does not stop lightning; it adds extra reactive nitrogen oxides to the atmosphere.'
+          },
+          {
+            text: 'Power plants convert atmospheric N₂ directly into healthy legume root nodules.',
+            correct: false,
+            whyWrong: 'Root nodules are biological structures on legume plants; power plants emit NOₓ air pollutants.'
+          }
+        ],
+        whyRight: 'High heat in vehicle engines and power plants causes N₂ and O₂ to form nitrogen oxides (NOₓ), which cause urban smog and react with cloud water to form nitric acid rain.'
+      }
+    ];
+
+    /* =========================================================================
+       APP STATE
+       ========================================================================= */
+    let panoCam;
+    let currId = 'atmosphere';
+    let pathLog = [];
+    let completedTransitions = new Set();
+    let toastTimer = null;
+
+    let cyuIdx = 0;
+    let cyuState = [];
+    let cyuAttempts = 0;
+    let cyuFirstTryCorrect = 0;
+
+    /* =========================================================================
+       PANORAMIC SCENE HELPERS (NODES, CURVES, ATOM ANIMATION, TOAST)
+       ========================================================================= */
+    function getNextIds(id) {
+      const prefix = `${id}->`;
+      return Object.keys(PATHWAYS)
+        .filter(k => k.startsWith(prefix))
+        .map(k => k.slice(prefix.length));
+    }
+
+    function getCurvePoints(from, to) {
+      const mx = (from.x + to.x) / 2;
+      const my = (from.y + to.y) / 2;
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const offset = Math.min(72, dist * 0.22);
+      const cx = mx - (dy / dist) * offset;
+      const cy = my + (dx / dist) * offset;
+      const d = `M ${from.x} ${from.y} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${to.x} ${to.y}`;
+      const lx = 0.25 * from.x + 0.5 * cx + 0.25 * to.x;
+      const ly = 0.25 * from.y + 0.5 * cy + 0.25 * to.y;
+      return { d, cx, cy, lx, ly };
+    }
+
+    let atomAnimId = null;
+    function animateAtom(fromId, toId) {
+      if (atomAnimId) cancelAnimationFrame(atomAnimId);
+      const atom = document.getElementById('nitrogen-atom');
+      const from = RESERVOIRS[fromId];
+      const to = RESERVOIRS[toId];
+      if (!atom || !from || !to) return;
+
+      if (fromId === toId) {
+        atom.setAttribute('transform', `translate(${to.x}, ${to.y})`);
+        return;
+      }
+
+      const { cx, cy } = getCurvePoints(from, to);
+      const t0 = performance.now();
+      const dur = 520;
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / dur);
+        const e = p < 0.5 ? 2 * p * p : -1 + (4 - 2 * p) * p;
+        const x = (1 - e) * (1 - e) * from.x + 2 * (1 - e) * e * cx + e * e * to.x;
+        const y = (1 - e) * (1 - e) * from.y + 2 * (1 - e) * e * cy + e * e * to.y;
+        atom.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
+        if (p < 1) atomAnimId = requestAnimationFrame(step);
+      };
+      atomAnimId = requestAnimationFrame(step);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast-msg');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function buildNodesLayer() {
+      const layer = document.getElementById('nodes-layer');
+      layer.innerHTML = '';
+      Object.values(RESERVOIRS).forEach(r => {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', 'res-node');
+        g.setAttribute('id', `node-${r.id}`);
+        g.setAttribute('transform', `translate(${r.x}, ${r.y})`);
+        const pillW = Math.max(102, r.name.length * 7.2 + 18);
+
+        g.innerHTML = `
+          <g class="node-inner">
+            <circle class="node-halo" r="32"/>
+            <rect class="node-pill" x="${(-pillW / 2).toFixed(1)}" y="24" width="${pillW.toFixed(1)}" height="23" rx="11.5"/>
+            <text class="node-label" y="39.5">${r.name}</text>
+            <g class="current-tag" transform="translate(0, -34)" style="display:none;">
+              <rect x="-34" y="-11" width="68" height="20" rx="10" fill="#F59E0B" stroke="#FFFFFF" stroke-width="1.5"/>
+              <text y="3" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="900">CURRENT</text>
+            </g>
+          </g>
+        `;
+
+        g.addEventListener('mouseenter', () => {
+          if (getNextIds(currId).includes(r.id)) highlightOption(r.id);
+        });
+        g.addEventListener('mouseleave', () => clearOptionHighlight());
+        g.addEventListener('click', () => {
+          if (panoCam.dragMoved) return;
+          handleExplorerClick(r.id);
+        });
+        layer.appendChild(g);
+      });
+    }
+
+    function highlightOption(targetId) {
+      document.querySelectorAll('.pathway-group').forEach(pg => {
+        const isMatch = pg.dataset.target === targetId;
+        pg.classList.toggle('hovered', isMatch);
+        pg.classList.toggle('dimmed', !isMatch);
+        const line = pg.querySelector('.pathway-line');
+        if (line) line.setAttribute('marker-end', isMatch ? 'url(#arrowGold)' : 'url(#arrowCyan)');
+      });
+      document.querySelectorAll('.res-node.next-node').forEach(n => {
+        n.classList.toggle('hovered', n.id === `node-${targetId}`);
+      });
+    }
+
+    function clearOptionHighlight() {
+      document.querySelectorAll('.pathway-group').forEach(pg => {
+        pg.classList.remove('hovered', 'dimmed');
+        const line = pg.querySelector('.pathway-line');
+        if (line) line.setAttribute('marker-end', 'url(#arrowCyan)');
+      });
+      document.querySelectorAll('.res-node.next-node').forEach(n => n.classList.remove('hovered'));
+    }
+
+    /* =========================================================================
+       PATHWAY EXPLORER LOGIC
+       ========================================================================= */
+    function resetExplorer() {
+      currId = 'atmosphere';
+      pathLog = [{
+        step: 1,
+        id: 'atmosphere',
+        name: RESERVOIRS.atmosphere.name,
+        sphere: RESERVOIRS.atmosphere.sphere,
+        fromName: null,
+        proc: 'Starting Point',
+        how: 'Nitrogen gas (N₂) makes up ~78% of Earth\'s atmosphere, but most living things cannot use it directly until it is "fixed". Click any glowing cyan reservoir or curved arrow to follow a nitrogen pathway!'
+      }];
+      animateAtom('atmosphere', 'atmosphere');
+      renderExplorer();
+    }
+
+    function undoStep() {
+      if (pathLog.length <= 1) return;
+      const prevId = currId;
+      pathLog.pop();
+      currId = pathLog[pathLog.length - 1].id;
+      animateAtom(prevId, currId);
+      renderExplorer();
+    }
+
+    function checkMissions() {
+      const has = (t) => completedTransitions.has(t);
+      const checks = [
+        // 1. Biological Fixation to Food Chain
+        has('atmosphere->ammonia') && has('ammonia->nitrates') && has('nitrates->plants') && has('plants->animals'),
+        // 2. Complete the Cycle (Denitrification)
+        has('nitrates->denitrifying') && has('denitrifying->atmosphere'),
+        // 3. Nature's Two Fixers
+        has('atmosphere->lightning') && has('atmosphere->ammonia'),
+        // 4. Decomposer Recycle (Ammonification)
+        (has('plants->decomposers') || has('animals->decomposers')) && has('decomposers->ammonia'),
+        // 5. Fertilizer & Algal Bloom
+        has('atmosphere->fertilizer') && has('fertilizer->nitrates') && has('nitrates->water') && has('water->aquatic'),
+        // 6. Fossil Fuels & Acid Rain
+        has('atmosphere->emissions') && (has('emissions->nitrates') || has('emissions->water'))
+      ];
+
+      checks.forEach((passed, i) => {
+        if (passed && !MISSIONS[i].done) {
+          MISSIONS[i].done = true;
+          showToast(`🎉 Mission Complete: ${MISSIONS[i].title}`);
+        }
+      });
+    }
+
+    function handleExplorerClick(targetId) {
+      if (targetId === currId) return;
+      const key = `${currId}->${targetId}`;
+      const pw = PATHWAYS[key];
+      if (!pw) {
+        const nextNames = getNextIds(currId).map(id => RESERVOIRS[id].name).join(', ');
+        showToast(`Nitrogen can't jump directly there from ${RESERVOIRS[currId].name}. Try a glowing cyan pathway (${nextNames}).`);
+        return;
+      }
+
+      const prevId = currId;
+      currId = targetId;
+      completedTransitions.add(key);
+      pathLog.push({
+        step: pathLog.length + 1,
+        id: targetId,
+        name: RESERVOIRS[targetId].name,
+        sphere: RESERVOIRS[targetId].sphere,
+        fromName: RESERVOIRS[prevId].name,
+        proc: pw.proc,
+        how: pw.desc
+      });
+
+      checkMissions();
+      animateAtom(prevId, targetId);
+      renderExplorer();
+    }
+
+    function renderExplorer() {
+      const cur = RESERVOIRS[currId];
+      const nextIds = getNextIds(currId);
+      const last = pathLog[pathLog.length - 1];
+
+      // Update reservoir visual states
+      document.querySelectorAll('.res-node').forEach(n => {
+        const id = n.id.replace('node-', '');
+        const isCurrent = id === currId;
+        const isNext = nextIds.includes(id);
+        n.classList.toggle('active-node', isCurrent);
+        n.classList.toggle('next-node', isNext);
+        n.classList.toggle('dimmed-node', !isCurrent && !isNext);
+        n.classList.remove('hovered');
+        const tag = n.querySelector('.current-tag');
+        if (tag) tag.style.display = isCurrent ? 'block' : 'none';
+      });
+
+      // Draw interactive curved pathway arrows
+      const pLayer = document.getElementById('pathway-layer');
+      pLayer.innerHTML = '';
+      nextIds.forEach(nid => {
+        const pw = PATHWAYS[`${currId}->${nid}`];
+        const { d, lx, ly } = getCurvePoints(cur, RESERVOIRS[nid]);
+        const labelW = Math.max(160, pw.short.length * 7.1);
+
+        const pg = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        pg.setAttribute('class', 'pathway-group');
+        pg.setAttribute('data-target', nid);
+        pg.innerHTML = `
+          <path class="pathway-hit" d="${d}"/>
+          <path class="pathway-line" d="${d}" marker-end="url(#arrowCyan)"/>
+          <g class="pathway-label-group" transform="translate(${lx.toFixed(1)}, ${ly.toFixed(1)})">
+            <rect x="${(-labelW/2).toFixed(1)}" y="-14" width="${labelW.toFixed(1)}" height="24" rx="12" fill="#0F172A" stroke="#F59E0B" stroke-width="1.8"/>
+            <text y="2" text-anchor="middle" fill="#FEF3C7" font-size="11.5" font-weight="800">${pw.short}</text>
+          </g>
+        `;
+        pg.addEventListener('mouseenter', () => highlightOption(nid));
+        pg.addEventListener('mouseleave', () => clearOptionHighlight());
+        pg.addEventListener('click', () => {
+          if (panoCam.dragMoved) return;
+          handleExplorerClick(nid);
+        });
+        pLayer.appendChild(pg);
+      });
+
+      // Update floating HUD counters
+      document.getElementById('btn-undo').disabled = pathLog.length <= 1;
+      document.getElementById('step-count-badge').textContent = pathLog.length;
+      const doneCount = MISSIONS.filter(m => m.done).length;
+      document.getElementById('mission-count-badge').textContent = `${doneCount}/${MISSIONS.length}`;
+      renderMissionsList();
+
+      // Update Bottom Info Dock
+      document.getElementById('bottom-dock').style.borderTopColor = cur.color;
+      const titleText = last.fromName ? `${last.fromName} → ${cur.name}` : `Current Location: ${cur.name}`;
+      document.getElementById('dock-header').innerHTML = `
+        <span class="dock-title">${titleText}</span>
+        <span class="badge b-proc">${last.proc}</span>
+        <span class="badge ${cur.badge}">${cur.sphere}</span>
+      `;
+      document.getElementById('dock-step-badge').innerHTML = `<span class="badge b-role">Step ${pathLog.length}</span>`;
+      document.getElementById('dock-body').innerHTML = last.how;
+      document.getElementById('dock-actions').innerHTML = `
+        <div class="btn-group">
+          <span style="font-size:0.78rem; font-weight:800; color:var(--text-muted);">Valid Next Pathways (click on picture or here):</span>
+          ${nextIds.map(nid => `<button class="btn btn-cyan" onmouseenter="highlightOption('${nid}')" onmouseleave="clearOptionHighlight()" onclick="handleExplorerClick('${nid}')">→ ${RESERVOIRS[nid].name}</button>`).join('')}
+        </div>
+      `;
+    }
+
+    function renderMissionsList() {
+      document.getElementById('missions-list').innerHTML = MISSIONS.map(m => `
+        <div class="mission-item ${m.done ? 'done' : ''}">
+          <div class="mission-check">${m.done ? '✓' : m.id + 1}</div>
+          <div>
+            <strong>${m.title}</strong><br/>
+            <span style="color:var(--text-muted);">${m.desc}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function toggleMissionsPopover() {
+      document.getElementById('missions-popover').classList.toggle('open');
+    }
+
+    function openPathModal() {
+      document.getElementById('path-log-tbody').innerHTML = pathLog.map(r => `
+        <tr><td><strong>${r.step}</strong></td><td>${r.name}</td><td>${r.sphere}</td><td>${r.how}</td></tr>
+      `).join('');
+      document.getElementById('path-modal').classList.add('open');
+    }
+    function closePathModal() { document.getElementById('path-modal').classList.remove('open'); }
+
+    /* =========================================================================
+       CHECK YOUR UNDERSTANDING POP-UP LOGIC (SHUFFLED OPTIONS & MASTERY)
+       ========================================================================= */
+    function shuffleArray(arr) {
+      const copy = arr.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function initCyuState() {
+      cyuIdx = 0;
+      cyuAttempts = 0;
+      cyuFirstTryCorrect = 0;
+      cyuState = CYU_QUESTIONS.map(q => ({
+        status: 'unanswered',
+        triedBefore: false,
+        answeredThisRound: false,
+        selectedIdx: null,
+        shuffledOptions: shuffleArray(q.options)
+      }));
+      updateCyuBadges();
+    }
+
+    function updateCyuBadges() {
+      const mastered = cyuState.filter(s => s.status === 'mastered').length;
+      const total = CYU_QUESTIONS.length;
+      const text = mastered === total ? `${mastered} / ${total} Mastered ✓` : `${mastered} / ${total} Mastered`;
+      const topB = document.getElementById('cyu-badge-top');
+      const modB = document.getElementById('cyu-modal-mastery');
+      if (topB) topB.textContent = text;
+      if (modB) modB.textContent = text;
+    }
+
+    function openCyuModal() {
+      document.getElementById('cyu-modal').classList.add('open');
+      renderCyuModal();
+    }
+
+    function closeCyuModal() {
+      document.getElementById('cyu-modal').classList.remove('open');
+    }
+
+    function resetCyuQuiz() {
+      initCyuState();
+      renderCyuModal();
+    }
+
+    function jumpToCyu(index) {
+      const st = cyuState[index];
+      if (st.status === 'retry' && st.answeredThisRound) {
+        st.answeredThisRound = false;
+        st.selectedIdx = null;
+        st.shuffledOptions = shuffleArray(CYU_QUESTIONS[index].options);
+      }
+      cyuIdx = index;
+      renderCyuModal();
+    }
+
+    function retryMissedQuestions() {
+      const firstMissed = cyuState.findIndex(s => s.status !== 'mastered');
+      if (firstMissed === -1) return;
+      cyuState.forEach((st, i) => {
+        if (st.status !== 'mastered') {
+          st.answeredThisRound = false;
+          st.selectedIdx = null;
+          st.shuffledOptions = shuffleArray(CYU_QUESTIONS[i].options);
+        }
+      });
+      cyuIdx = firstMissed;
+      renderCyuModal();
+    }
+
+    function selectCyuOption(optIdx) {
+      const st = cyuState[cyuIdx];
+      if (st.answeredThisRound) return;
+
+      st.answeredThisRound = true;
+      st.selectedIdx = optIdx;
+      cyuAttempts++;
+
+      const chosen = st.shuffledOptions[optIdx];
+      if (chosen.correct) {
+        if (!st.triedBefore) cyuFirstTryCorrect++;
+        st.status = 'mastered';
+      } else {
+        st.status = 'retry';
+      }
+      st.triedBefore = true;
+      updateCyuBadges();
+      renderCyuModal();
+    }
+
+    function renderCyuModal() {
+      const q = CYU_QUESTIONS[cyuIdx];
+      const st = cyuState[cyuIdx];
+      const letters = ['A', 'B', 'C', 'D'];
+      const masteredCount = cyuState.filter(s => s.status === 'mastered').length;
+      const total = CYU_QUESTIONS.length;
+      const allMastered = masteredCount === total;
+      const hasRetry = cyuState.some(s => s.status === 'retry');
+
+      document.getElementById('cyu-bar-fill').style.width = `${(masteredCount / total) * 100}%`;
+      const acc = cyuAttempts > 0 ? Math.round((cyuFirstTryCorrect / total) * 100) : 0;
+      document.getElementById('cyu-stats').textContent = `Attempts: ${cyuAttempts} | First-Try: ${cyuFirstTryCorrect}/${total} (${acc}%)`;
+
+      document.getElementById('cyu-pills').innerHTML = cyuState.map((s, i) => {
+        const cls = [
+          'cyu-q-pill',
+          i === cyuIdx ? 'current' : '',
+          s.status === 'mastered' ? 'mastered' : '',
+          s.status === 'retry' ? 'retry' : ''
+        ].join(' ');
+        const icon = s.status === 'mastered' ? ' ✓' : (s.status === 'retry' ? ' ↻' : '');
+        return `<button class="${cls}" onclick="jumpToCyu(${i})" title="Question ${i + 1}">${i + 1}${icon}</button>`;
+      }).join('');
+
+      let html = '';
+      if (allMastered) {
+        html += `
+          <div class="cyu-complete-banner">
+            <div>
+              <strong style="font-size:1rem;">🎉 Nitrogen Cycle Mastered! (8 / 8 Correct)</strong>
+              <div style="font-size:0.82rem; margin-top:0.15rem;">Awesome work! You mastered all SNC1W nitrogen cycle concepts with ${cyuFirstTryCorrect}/${total} correct on your first try.</div>
+            </div>
+            <button class="btn" onclick="resetCyuQuiz()">Practice Again</button>
+          </div>
+        `;
+      }
+
+      const statusBadge = st.status === 'mastered'
+        ? `<span class="badge b-bio">Mastered ✓</span>`
+        : (st.status === 'retry' ? `<span class="badge b-litho">Needs Retry ↻</span>` : `<span class="badge b-role">Question ${cyuIdx + 1} of ${total}</span>`);
+
+      html += `
+        <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+          <span class="badge b-atmo">${q.topic}</span>
+          ${statusBadge}
+        </div>
+        <div class="cyu-question-text">${cyuIdx + 1}. ${q.question}</div>
+        <div class="cyu-options">
+          ${st.shuffledOptions.map((opt, i) => {
+            let optCls = 'cyu-opt-btn';
+            let mark = letters[i];
+            if (st.answeredThisRound) {
+              if (opt.correct) { optCls += ' opt-correct'; mark = '✓'; }
+              else if (i === st.selectedIdx) { optCls += ' opt-wrong'; mark = '✗'; }
+            }
+            return `
+              <button class="${optCls}" ${st.answeredThisRound ? 'disabled' : ''} onclick="selectCyuOption(${i})">
+                <span class="cyu-opt-letter">${mark}</span>
+                <span><strong>${letters[i]}.</strong> ${opt.text}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      if (st.answeredThisRound) {
+        const chosen = st.shuffledOptions[st.selectedIdx];
+        const correctIdx = st.shuffledOptions.findIndex(o => o.correct);
+        const correctLetter = letters[correctIdx];
+
+        if (chosen.correct) {
+          html += `
+            <div class="cyu-feedback fb-correct">
+              <strong>✓ Correct! Question ${cyuIdx + 1} is now Mastered.</strong>
+              <div>${q.whyRight}</div>
+            </div>
+          `;
+        } else {
+          html += `
+            <div class="cyu-feedback fb-wrong">
+              <div class="fb-section-wrong">
+                <strong>✗ Why your choice (${letters[st.selectedIdx]}) isn't right:</strong><br/>
+                ${chosen.whyWrong}
+              </div>
+              <div class="fb-section-right">
+                <strong>✓ The right answer is ${correctLetter}:</strong><br/>
+                ${q.whyRight}
+              </div>
+              <div style="font-size:0.78rem; font-weight:700; color:#92400E;">
+                Tip: Click Question ${cyuIdx + 1} above or "Retry Missed Questions" below to re-answer it with shuffled choices and earn mastery!
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      document.getElementById('cyu-modal-body').innerHTML = html;
+
+      document.getElementById('cyu-footer').innerHTML = `
+        <div class="btn-group">
+          <button class="btn" ${cyuIdx === 0 ? 'disabled' : ''} onclick="jumpToCyu(${cyuIdx - 1})">← Previous</button>
+          <button class="btn btn-primary" ${cyuIdx === total - 1 ? 'disabled' : ''} onclick="jumpToCyu(${cyuIdx + 1})">Next →</button>
+        </div>
+        <div class="btn-group">
+          ${hasRetry ? `<button class="btn btn-cyan" onclick="retryMissedQuestions()">↻ Retry Missed Questions</button>` : ''}
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       INITIALIZE APP
+       ========================================================================= */
+    window.addEventListener('DOMContentLoaded', () => {
+      panoCam = new SvgCamera('pano-svg', 'pano-viewport', 'pano-zoom-pct', 1200, 620);
+      buildNodesLayer();
+      initCyuState();
+      resetExplorer();
+    });
+  </script>
+</body>
+</html>
